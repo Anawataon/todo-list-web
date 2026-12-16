@@ -1,0 +1,37 @@
+name: todolist
+
+services:
+  app:
+    image: todolist-app:local
+    build:
+      context: ../03.Code
+      dockerfile: ../05.Deployment/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://todolist:todolist-local@db:5432/todolist
+    ports:
+      - '127.0.0.1:${TODOLIST_PORT:-3000}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1));"]
+      interval: 3s
+      timeout: 3s
+      retries: 12
+
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: todolist
+      POSTGRES_USER: todolist
+      POSTGRES_PASSWORD: todolist-local
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'todolist', '-d', 'todolist']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

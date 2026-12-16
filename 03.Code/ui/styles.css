@@ -1,0 +1,118 @@
+:root {
+  font-family: system-ui, "Thonburi", "Noto Sans Thai", sans-serif;
+  line-height: 1.55;
+  color: #272b24;
+  background: #f5f2ea;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+.workspace {
+  width: min(calc(100% - 2rem), 42rem);
+  margin: clamp(2.5rem, 10vh, 7rem) auto 3rem;
+}
+
+h1 {
+  margin: 0 0 1.35rem;
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  line-height: 1.2;
+}
+
+.composer, .task-list, .list-message {
+  background: #fffdf8;
+  border: 1px solid #dfdbcf;
+  border-radius: 1rem;
+}
+
+.composer {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  box-shadow: 0 0.375rem 1.25rem #443f2910;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 650;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.65rem;
+}
+
+input, button {
+  min-height: 2.75rem;
+  border-radius: 0.6rem;
+  font: inherit;
+}
+
+input {
+  min-width: 0;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #797b70;
+}
+
+input::placeholder { color: #64665d; }
+
+input[aria-invalid="true"] { border-color: #a12827; }
+
+button {
+  padding: 0.55rem 1rem;
+  border: 1px solid transparent;
+  background: #34563d;
+  color: #fff;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: #25432e; }
+button:disabled { opacity: 0.68; cursor: default; }
+
+:focus-visible {
+  outline: 2px solid #244f37;
+  outline-offset: 2px;
+}
+
+.task-list, .list-message { margin: 1.2rem 0 0; }
+
+.list-message {
+  padding: 1.25rem;
+  color: #52584e;
+  text-align: center;
+}
+
+.task-list { list-style: none; padding: 0; }
+
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.9rem clamp(1rem, 3vw, 1.5rem);
+}
+
+.task-row + .task-row { border-top: 1px solid #e7e3d9; }
+.task-title { overflow-wrap: anywhere; }
+
+.status {
+  flex: none;
+  padding: 0.16rem 0.55rem;
+  border-radius: 1rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #51564a;
+  background: #eeeee6;
+}
+
+.status.completed { color: #25442f; background: #e1eddf; }
+
+.error { color: #922a27; margin: 0.6rem 0 0; }
+.list-message .error { margin: 0 0 0.75rem; }
