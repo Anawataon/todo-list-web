@@ -1,7 +1,9 @@
 const nameOrder = new Intl.Collator('th', { sensitivity: 'base' });
 
-export function nextSort(current, column, direction) {
-  return current?.column === column && current.direction === direction ? null : { column, direction };
+export function nextSort(current, column) {
+  if (current?.column !== column) return { column, direction: 'ascending' };
+  if (current.direction === 'ascending') return { column, direction: 'descending' };
+  return null;
 }
 
 export function visibleTasks(newestFirst, completedOnly, sort) {

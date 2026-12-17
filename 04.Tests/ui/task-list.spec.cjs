@@ -23,9 +23,18 @@ function openTrash(page) {
   return page.getByText('งานที่ลบแล้ว', { exact: true }).click();
 }
 
-function sortIcon(page, column, direction) {
-  const order = direction === 'asc' ? 'จากน้อยไปมาก' : 'จากมากไปน้อย';
-  return page.getByRole('button', { name: `เรียง${column}${order}`, exact: true });
+function sortIcon(page, column) {
+  return page.getByRole('button', { name: `เรียง${column}`, exact: true });
+}
+
+function sortHeader(page, column) {
+  return page.getByRole('columnheader').filter({ has: sortIcon(page, column) });
+}
+
+function expectStatuses(page, expected) {
+  const selects = rows(page).getByRole('combobox');
+  return expect.poll(() => selects.evaluateAll((elements) =>
+    elements.map((select) => select.selectedOptions[0].textContent))).toEqual(expected);
 }
 
 async function addTask(page, title) {
@@ -53,7 +62,7 @@ test('adds a trimmed title at the top with an incomplete status', async ({ page 
   await page.goto('/');
   await addTask(page, '  ซื้อกาแฟ  ');
   await expect(rows(page).locator('.task-title')).toHaveText(['ซื้อกาแฟ', 'อ่านหนังสือ']);
-  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ', 'ยังไม่เสร็จ']);
+  await expectStatuses(page, ['ยังไม่เสร็จ', 'ยังไม่เสร็จ']);
   await expect(page.getByRole('textbox', { name: 'ชื่องาน' })).toHaveValue('');
 });
 
@@ -98,7 +107,7 @@ test('lists all statuses by creation time, newest first', async ({ page }) => {
   `);
   await page.goto('/');
   await expect(rows(page).locator('.task-title')).toHaveText(['ซื้อกาแฟ', 'อ่านหนังสือ']);
-  await expect(rows(page).locator('.status')).toHaveText(['เสร็จแล้ว', 'ยังไม่เสร็จ']);
+  await expectStatuses(page, ['เสร็จแล้ว', 'ยังไม่เสร็จ']);
 });
 
 test('preserves task names, status, and order after reload', async ({ page }) => {
@@ -108,10 +117,10 @@ test('preserves task names, status, and order after reload', async ({ page }) =>
   const titles = ['ซื้อกาแฟ', 'อ่านหนังสือ'];
   const statuses = ['ยังไม่เสร็จ', 'เสร็จแล้ว'];
   await expect(rows(page).locator('.task-title')).toHaveText(titles);
-  await expect(rows(page).locator('.status')).toHaveText(statuses);
+  await expectStatuses(page, statuses);
   await page.reload();
   await expect(rows(page).locator('.task-title')).toHaveText(titles);
-  await expect(rows(page).locator('.status')).toHaveText(statuses);
+  await expectStatuses(page, statuses);
 });
 
 test('renames in the same row and preserves status and order after reload', async ({ page }) => {
@@ -126,10 +135,10 @@ test('renames in the same row and preserves status and order after reload', asyn
   await edited.getByRole('button', { name: 'บันทึก' }).click();
   await expect(edited.getByRole('textbox')).toHaveCount(0);
   await expect(rows(page).locator('.task-title')).toHaveText(['ซื้อกาแฟ', 'ซื้อกาแฟ']);
-  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ', 'เสร็จแล้ว']);
+  await expectStatuses(page, ['ยังไม่เสร็จ', 'เสร็จแล้ว']);
   await page.reload();
   await expect(rows(page).locator('.task-title')).toHaveText(['ซื้อกาแฟ', 'ซื้อกาแฟ']);
-  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ', 'เสร็จแล้ว']);
+  await expectStatuses(page, ['ยังไม่เสร็จ', 'เสร็จแล้ว']);
 });
 
 test('cancels an inline edit without saving', async ({ page }) => {
@@ -180,12 +189,12 @@ test('moves only the selected duplicate to trash and keeps it there after reload
   `);
   await page.goto('/');
   await rows(page).nth(1).getByRole('button', { name: 'ลบ', exact: true }).click();
-  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ']);
+  await expectStatuses(page, ['ยังไม่เสร็จ']);
   await openTrash(page);
   await expect(deletedRows(page).locator('.task-title')).toHaveText(['ซื้อกาแฟ']);
   expect(queryTestDatabase('SELECT id FROM tasks WHERE deleted_at IS NOT NULL')).toBe('1');
   await page.reload();
-  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ']);
+  await expectStatuses(page, ['ยังไม่เสร็จ']);
   await expect(page.locator('details')).toHaveJSProperty('open', false);
   await openTrash(page);
   await expect(deletedRows(page).locator('.task-title')).toHaveText(['ซื้อกาแฟ']);
@@ -252,21 +261,22 @@ test('enforces task state for rename and both kinds of delete', async ({ page, r
   expect(queryTestDatabase('SELECT deleted_at FROM tasks WHERE id = 1')).toBe(deletedAt);
 });
 
-test('changes only the selected duplicate with a reversible checkbox', async ({ page }) => {
+test('changes only the selected duplicate with a status dropdown', async ({ page }) => {
   queryTestDatabase(`
     INSERT INTO tasks (title, due_date, created_at) VALUES
       ('ซื้อกาแฟ', '2026-12-01', '2026-12-01T08:00:00Z'),
       ('ซื้อกาแฟ', '2026-12-02', '2026-12-02T08:00:00Z')
   `);
   await page.goto('/');
-  const checkbox = rows(page).nth(1).getByRole('checkbox');
-  await checkbox.click();
-  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ', 'เสร็จแล้ว']);
+  const status = rows(page).nth(1).getByRole('combobox', { name: 'สถานะ ซื้อกาแฟ' });
+  await expect(status.locator('option')).toHaveText(['ยังไม่เสร็จ', 'เสร็จแล้ว']);
+  await status.selectOption({ label: 'เสร็จแล้ว' });
+  await expectStatuses(page, ['ยังไม่เสร็จ', 'เสร็จแล้ว']);
   await expect(rows(page).locator('.due-date')).toHaveText(['2026-12-02', '2026-12-01']);
   await page.reload();
-  await expect(checkbox).toBeChecked();
-  await checkbox.click();
-  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ', 'ยังไม่เสร็จ']);
+  await expect(status).toHaveValue('done');
+  await status.selectOption({ label: 'ยังไม่เสร็จ' });
+  await expectStatuses(page, ['ยังไม่เสร็จ', 'ยังไม่เสร็จ']);
   expect(queryTestDatabase('SELECT count(*) FROM tasks WHERE completed')).toBe('0');
 });
 
@@ -280,18 +290,27 @@ test('sorts Thai and English names both ways and breaks ties by creation time', 
       ('Apple', '2026-12-05', '2026-12-05T08:00:00Z')
   `);
   await page.goto('/');
-  const asc = sortIcon(page, 'ชื่องาน', 'asc');
-  const desc = sortIcon(page, 'ชื่องาน', 'desc');
+  const sort = sortIcon(page, 'ชื่องาน');
+  const header = sortHeader(page, 'ชื่องาน');
   await expect(page.getByRole('columnheader')).toHaveCount(4);
-  await asc.click();
-  await expect(asc).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.sort-button')).toHaveCount(2);
+  const neutralIcon = await sort.locator('img').getAttribute('src');
+  await sort.click();
+  await expect(header).toHaveAttribute('aria-sort', 'ascending');
+  const upIcon = await sort.locator('img').getAttribute('src');
+  expect(upIcon).not.toBe(neutralIcon);
   await expect(rows(page).locator('.task-title')).toHaveText(['กวาดบ้าน', 'ขอเอกสาร', 'Apple', 'Apple', 'Zebra']);
   await expect(rows(page).locator('.due-date')).toHaveText(['2026-12-01', '2026-12-02', '2026-12-05', '2026-12-04', '2026-12-03']);
-  await desc.click();
-  await expect(asc).toHaveAttribute('aria-pressed', 'false');
-  await expect(desc).toHaveAttribute('aria-pressed', 'true');
+  await sort.click();
+  await expect(header).toHaveAttribute('aria-sort', 'descending');
+  const downIcon = await sort.locator('img').getAttribute('src');
+  expect(downIcon).not.toBe(upIcon);
+  expect(downIcon).not.toBe(neutralIcon);
   await expect(rows(page).locator('.task-title')).toHaveText(['Zebra', 'Apple', 'Apple', 'ขอเอกสาร', 'กวาดบ้าน']);
   await expect(rows(page).locator('.due-date')).toHaveText(['2026-12-03', '2026-12-05', '2026-12-04', '2026-12-02', '2026-12-01']);
+  await sort.click();
+  await expect(header).not.toHaveAttribute('aria-sort');
+  await expect(sort.locator('img')).toHaveAttribute('src', neutralIcon);
 });
 
 test('sorts by due date with undated tasks last and clears the previous sort', async ({ page }) => {
@@ -304,19 +323,20 @@ test('sorts by due date with undated tasks last and clears the previous sort', a
       ('งานกำหนดใกล้', '2026-12-18', '2026-12-05T08:00:00Z')
   `);
   await page.goto('/');
-  const nameAsc = sortIcon(page, 'ชื่องาน', 'asc');
-  const dateAsc = sortIcon(page, 'วันครบกำหนด', 'asc');
-  const dateDesc = sortIcon(page, 'วันครบกำหนด', 'desc');
-  await nameAsc.click();
-  await dateAsc.click();
-  await expect(nameAsc).toHaveAttribute('aria-pressed', 'false');
-  await expect(dateAsc).toHaveAttribute('aria-pressed', 'true');
+  const name = sortIcon(page, 'ชื่องาน');
+  const date = sortIcon(page, 'วันครบกำหนด');
+  const dateHeader = sortHeader(page, 'วันครบกำหนด');
+  await name.click();
+  await date.click();
+  await expect(sortHeader(page, 'ชื่องาน')).not.toHaveAttribute('aria-sort');
+  await expect(dateHeader).toHaveAttribute('aria-sort', 'ascending');
   await expect(rows(page).locator('.task-title')).toHaveText(['งานกำหนดใกล้', 'งานเสมอใหม่', 'งานเสมอเดิม', 'งานกำหนดไกล', 'งานไม่มีวัน']);
   await expect(rows(page).last().locator('.due-date')).toHaveText('—');
-  await dateDesc.click();
+  await date.click();
+  await expect(dateHeader).toHaveAttribute('aria-sort', 'descending');
   await expect(rows(page).locator('.task-title')).toHaveText(['งานกำหนดไกล', 'งานเสมอใหม่', 'งานเสมอเดิม', 'งานกำหนดใกล้', 'งานไม่มีวัน']);
-  await dateDesc.click();
-  await expect(page.locator('th[aria-sort], .sort-button[aria-pressed="true"]')).toHaveCount(0);
+  await date.click();
+  await expect(page.locator('th[aria-sort]')).toHaveCount(0);
   await expect(rows(page).locator('.task-title')).toHaveText(['งานกำหนดใกล้', 'งานไม่มีวัน', 'งานเสมอใหม่', 'งานเสมอเดิม', 'งานกำหนดไกล']);
 });
 
@@ -349,20 +369,21 @@ test('filters completed rows and keeps sorting while switching views, then reset
       ('Deleted', true, '2026-12-04T08:00:00Z', '2026-12-05T08:00:00Z')
   `);
   await page.goto('/');
-  const sort = sortIcon(page, 'ชื่องาน', 'desc');
+  const sort = sortIcon(page, 'ชื่องาน');
   const views = page.getByRole('group', { name: 'มุมมองรายการงาน' });
   const all = views.getByRole('button', { name: 'ทั้งหมด' });
   await sort.click();
+  await sort.click();
   await views.getByRole('button', { name: 'เสร็จแล้ว' }).click();
   await expect(rows(page).locator('.task-title')).toHaveText(['Zebra', 'Apple']);
-  await expect(sort).toHaveAttribute('aria-pressed', 'true');
-  await rows(page).first().getByRole('checkbox').click();
+  await expect(sortHeader(page, 'ชื่องาน')).toHaveAttribute('aria-sort', 'descending');
+  await rows(page).first().getByRole('combobox').selectOption({ label: 'ยังไม่เสร็จ' });
   await expect(rows(page).locator('.task-title')).toHaveText(['Apple']);
   await all.click();
   await expect(rows(page).locator('.task-title')).toHaveText(['Zebra', 'Banana', 'Apple']);
   await page.reload();
   await expect(all).toHaveAttribute('aria-pressed', 'true');
-  await expect(sort).toHaveAttribute('aria-pressed', 'false');
+  await expect(sortHeader(page, 'ชื่องาน')).not.toHaveAttribute('aria-sort');
   await expect(rows(page).locator('.task-title')).toHaveText(['Banana', 'Apple', 'Zebra']);
 });
 
@@ -374,7 +395,7 @@ test('keeps trash ordered by deletion while changing view and sort', async ({ pa
       ('งานหลัก', true, NULL, NULL)
   `);
   await page.goto('/');
-  await sortIcon(page, 'ชื่องาน', 'asc').click();
+  await sortIcon(page, 'ชื่องาน').click();
   await page.getByRole('group', { name: 'มุมมองรายการงาน' }).getByRole('button', { name: 'เสร็จแล้ว' }).click();
   await expect(page.locator('details')).toHaveJSProperty('open', false);
   await openTrash(page);

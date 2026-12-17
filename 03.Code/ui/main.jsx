@@ -1,20 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import sortImage from './assets/sort.svg';
+import sortUpImage from './assets/sort-up.svg';
+import sortDownImage from './assets/sort-down.svg';
 import { nextSort, visibleTasks } from './task-view.mjs';
 import './styles.css';
 
 function SortHeader({ label, column, sort, onSort }) {
   const active = sort?.column === column ? sort.direction : undefined;
+  const image = active === 'ascending' ? sortUpImage : active === 'descending' ? sortDownImage : sortImage;
+  const nextOrder = active === 'ascending' ? 'จากมากไปน้อย' : active === 'descending' ? 'ตามเวลาสร้างล่าสุด' : 'จากน้อยไปมาก';
   return (
     <th scope="col" aria-sort={active}>
       <span className="sortable-heading">
         {label}
-        <span className="sort-buttons">
-          <button type="button" className="sort-button" aria-pressed={active === 'ascending'}
-            aria-label={`เรียง${label}จากน้อยไปมาก`} onClick={() => onSort(column, 'ascending')}>↑</button>
-          <button type="button" className="sort-button" aria-pressed={active === 'descending'}
-            aria-label={`เรียง${label}จากมากไปน้อย`} onClick={() => onSort(column, 'descending')}>↓</button>
-        </span>
+        <button type="button" className="sort-button" aria-label={`เรียง${label}`}
+          title={`เรียง${label}${nextOrder}`} onClick={() => onSort(column)}>
+          <img src={image} alt="" />
+        </button>
       </span>
     </th>
   );
@@ -131,8 +134,8 @@ function TaskListApp() {
     });
   }
 
-  function changeSort(column, direction) {
-    setSort((current) => nextSort(current, column, direction));
+  function changeSort(column) {
+    setSort((current) => nextSort(current, column));
   }
 
   function removeTask(id, permanently) {
@@ -222,14 +225,12 @@ function TaskListApp() {
                   return (
                     <tr key={task.id}>
                       <td>
-                        <label className="task-completion">
-                          <input type="checkbox" checked={task.completed} disabled={Boolean(pending) || isEditing}
-                            aria-label={`เสร็จแล้ว ${task.title}`}
-                            onChange={(event) => setCompletion(task.id, event.target.checked)} />
-                          <span className={task.completed ? 'status completed' : 'status'}>
-                            {task.completed ? 'เสร็จแล้ว' : 'ยังไม่เสร็จ'}
-                          </span>
-                        </label>
+                        <select className="task-status" aria-label={`สถานะ ${task.title}`}
+                          value={task.completed ? 'done' : 'todo'} disabled={Boolean(pending) || isEditing}
+                          onChange={(event) => setCompletion(task.id, event.target.value === 'done')}>
+                          <option value="todo">ยังไม่เสร็จ</option>
+                          <option value="done">เสร็จแล้ว</option>
+                        </select>
                       </td>
                       <td>
                         {isEditing ? (
