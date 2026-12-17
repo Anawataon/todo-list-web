@@ -6,8 +6,11 @@ export function nextSort(current, column) {
   return null;
 }
 
-export function visibleTasks(newestFirst, completedOnly, sort) {
-  const tasks = completedOnly ? newestFirst.filter((task) => task.completed) : newestFirst;
+export function visibleTasks(newestFirst, completedOnly, sort, dueFilter = 'all') {
+  let tasks = completedOnly ? newestFirst.filter((task) => task.completed) : newestFirst;
+  if (dueFilter !== 'all') {
+    tasks = tasks.filter((task) => (task.dueDate !== null) === (dueFilter === 'dated'));
+  }
   if (sort === null) return tasks;
 
   const direction = sort.direction === 'ascending' ? 1 : -1;

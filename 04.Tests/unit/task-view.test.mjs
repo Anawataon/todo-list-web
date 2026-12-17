@@ -20,6 +20,27 @@ test('starts newest-first and filters completed tasks without changing their ord
   assert.deepEqual(ids(visibleTasks(tasks, true, null)), ['6', '4', '3']);
 });
 
+test('filters on the presence of any due date and keeps the newest-first order', () => {
+  assert.deepEqual(ids(visibleTasks(tasks, false, null, 'all')), ['6', '5', '4', '3', '2', '1']);
+  assert.deepEqual(ids(visibleTasks(tasks, false, null, 'dated')), ['5', '4', '3', '2']);
+  assert.deepEqual(ids(visibleTasks(tasks, false, null, 'undated')), ['6', '1']);
+  assert.deepEqual(ids(tasks), ['6', '5', '4', '3', '2', '1']);
+});
+
+test('combines due-date and completion filters before applying the chosen sort', () => {
+  const descending = nextSort(nextSort(null, 'dueDate'), 'dueDate');
+  assert.deepEqual(ids(visibleTasks(tasks, true, descending, 'dated')), ['3', '4']);
+  assert.deepEqual(ids(visibleTasks(tasks, true, descending, 'undated')), ['6']);
+  assert.deepEqual(visibleTasks([tasks[1]], true, descending, 'dated'), []);
+});
+
+test('uses the saved date to move a task between filtered results', () => {
+  const saved = { ...tasks[1], dueDate: null };
+  assert.deepEqual(ids(visibleTasks([tasks[1]], false, null, 'dated')), ['5']);
+  assert.deepEqual(visibleTasks([saved], false, null, 'dated'), []);
+  assert.deepEqual(ids(visibleTasks([saved], false, null, 'undated')), ['5']);
+});
+
 test('cycles a column through ascending, descending, and newest-first', () => {
   const name = nextSort(null, 'title');
   assert.deepEqual(name, { column: 'title', direction: 'ascending' });

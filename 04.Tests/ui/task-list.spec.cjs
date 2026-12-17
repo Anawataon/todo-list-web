@@ -23,6 +23,10 @@ function openTrash(page) {
   return page.getByText('งานที่ลบแล้ว', { exact: true }).click();
 }
 
+function dueFilter(page) {
+  return page.getByRole('combobox', { name: 'กรองตามวันครบกำหนด' });
+}
+
 function sortIcon(page, column) {
   return page.getByRole('button', { name: `เรียง${column}`, exact: true });
 }
@@ -419,4 +423,121 @@ test('preserves omitted dates on rename and rejects completion of a deleted task
   expect((await request.delete('/api/tasks/1')).status()).toBe(200);
   expect((await request.patch('/api/tasks/1/completion', { data: { completed: false } })).status()).toBe(404);
   expect(queryTestDatabase('SELECT completed FROM tasks WHERE id = 1')).toBe('t');
+});
+
+test('filters dates by presence, including both past and future dates', async ({ page }) => {
+  queryTestDatabase(`
+    INSERT INTO tasks (title, due_date) VALUES
+      ('งานที่ผ่านมา', '2010-02-28'),
+      ('งานในอนาคต', '2099-12-31'),
+      ('งานไม่มีวัน', NULL)
+  `);
+  await page.goto('/');
+  const filter = dueFilter(page);
+  await expect(filter.locator('option')).toHaveText(['ทุกงาน', 'มีวันครบกำหนด', 'ไม่มีวันครบกำหนด']);
+  await expect(filter).toHaveValue('all');
+  await expect(rows(page).locator('.task-title')).toHaveText(['งานไม่มีวัน', 'งานในอนาคต', 'งานที่ผ่านมา']);
+  await filter.selectOption({ label: 'มีวันครบกำหนด' });
+  await expect(rows(page).locator('.task-title')).toHaveText(['งานในอนาคต', 'งานที่ผ่านมา']);
+  await filter.selectOption({ label: 'ไม่มีวันครบกำหนด' });
+  await expect(rows(page).locator('.task-title')).toHaveText(['งานไม่มีวัน']);
+  await filter.selectOption({ label: 'ทุกงาน' });
+  await expect(rows(page)).toHaveCount(3);
+});
+
+test('combines date and completion filters with sorting and resets on reload', async ({ page }) => {
+  queryTestDatabase(`
+    INSERT INTO tasks (title, completed, due_date) VALUES
+      ('A', true, '2010-02-28'),
+      ('Z', true, '2099-12-31'),
+      ('B', false, '2026-12-31'),
+      ('C', true, NULL),
+      ('X', false, NULL)
+  `);
+  await page.goto('/');
+  const filter = dueFilter(page);
+  const view = page.getByRole('group', { name: 'มุมมองรายการงาน' });
+  await filter.selectOption('dated');
+  await view.getByRole('button', { name: 'เสร็จแล้ว' }).click();
+  await sortIcon(page, 'ชื่องาน').click();
+  await expect(rows(page).locator('.task-title')).toHaveText(['A', 'Z']);
+  await expect(filter).toHaveValue('dated');
+  await filter.selectOption('undated');
+  await expect(rows(page).locator('.task-title')).toHaveText(['C']);
+  await view.getByRole('button', { name: 'ทั้งหมด' }).click();
+  await expect(rows(page).locator('.task-title')).toHaveText(['C', 'X']);
+  await expect(sortHeader(page, 'ชื่องาน')).toHaveAttribute('aria-sort', 'ascending');
+  await page.reload();
+  await expect(filter).toHaveValue('all');
+  await expect(view.getByRole('button', { name: 'ทั้งหมด' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(sortHeader(page, 'ชื่องาน')).not.toHaveAttribute('aria-sort');
+  await expect(rows(page).locator('.task-title')).toHaveText(['X', 'C', 'B', 'Z', 'A']);
+});
+
+test('shows an empty filtered result while leaving trash independent', async ({ page }) => {
+  queryTestDatabase(`
+    INSERT INTO tasks (title, completed, due_date, deleted_at) VALUES
+      ('งานหลัก', false, '2026-12-31', NULL),
+      ('งานลบที่มีวัน', true, '2026-12-30', '2026-12-02T08:00:00Z'),
+      ('งานลบที่ไม่มีวัน', false, NULL, '2026-12-04T08:00:00Z')
+  `);
+  await page.goto('/');
+  await dueFilter(page).selectOption('undated');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('ไม่พบงานที่ตรงกับตัวกรอง');
+  await expect(page.locator('details')).toHaveJSProperty('open', false);
+  await openTrash(page);
+  await expect(deletedRows(page).locator('.task-title')).toHaveText(['งานลบที่ไม่มีวัน', 'งานลบที่มีวัน']);
+});
+
+test('reports a successful addition even when the new task is outside the filter', async ({ page }) => {
+  await page.goto('/');
+  const filter = dueFilter(page);
+  await filter.selectOption('dated');
+  await addTask(page, 'งานใหม่ไม่มีวันที่');
+  await expect(page.locator('.alert-success')).toHaveText('เพิ่มงานสำเร็จ');
+  await expect(filter).toHaveValue('dated');
+  await expect(rows(page)).toHaveCount(0);
+  await filter.selectOption('undated');
+  await expect(rows(page).locator('.task-title')).toHaveText(['งานใหม่ไม่มีวันที่']);
+});
+
+test('moves an edited task out of the current filter and reports that the edit was saved', async ({ page }) => {
+  queryTestDatabase("INSERT INTO tasks (title, due_date) VALUES ('ยื่นเอกสาร', '2026-12-31')");
+  await page.goto('/');
+  const filter = dueFilter(page);
+  await filter.selectOption('dated');
+  const row = rows(page).first();
+  await row.getByRole('button', { name: 'แก้ไข' }).click();
+  await row.getByRole('button', { name: 'ล้างวันที่' }).click();
+  await row.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(page.locator('.alert-success')).toHaveText('บันทึกการแก้ไขสำเร็จ');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(filter).toHaveValue('dated');
+  await filter.selectOption('undated');
+  await expect(rows(page).locator('.task-title')).toHaveText(['ยื่นเอกสาร']);
+  await expect(rows(page).locator('.due-date')).toHaveText(['—']);
+});
+
+test('uses Bootstrap controls and confines narrow-screen horizontal scrolling to the table', async ({ page }) => {
+  queryTestDatabase("INSERT INTO tasks (title, due_date) VALUES ('ยื่นเอกสาร', '2026-12-31')");
+  await page.setViewportSize({ width: 375, height: 820 });
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 242, 234)');
+  await expect(page.getByRole('textbox', { name: 'ชื่องาน' })).toHaveClass(/\bform-control\b/);
+  await expect(page.getByRole('button', { name: 'เพิ่มงาน' })).toHaveCSS('background-color', 'rgb(52, 86, 61)');
+  await expect(dueFilter(page)).toHaveClass(/\bform-select\b/);
+  await expect(rows(page).getByRole('combobox')).toHaveClass(/\bform-select\b/);
+  await expect(sortIcon(page, 'ชื่องาน').locator('img')).toBeVisible();
+  const table = page.getByRole('region', { name: 'ตารางรายการงาน' });
+  await expect(table).toHaveClass(/\btable-responsive\b/);
+  await expect(table).toHaveCSS('overflow-x', 'auto');
+  expect(await table.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+    return element.scrollLeft;
+  })).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await expect(page.locator('details summary')).toHaveClass(/\baccordion-button\b/);
+  await openTrash(page);
+  await expect(page.getByText('ยังไม่มีงานที่ลบ')).toBeVisible();
 });

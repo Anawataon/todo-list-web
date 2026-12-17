@@ -1,206 +1,114 @@
 :root {
-  font-family: system-ui, "Thonburi", "Noto Sans Thai", sans-serif;
-  line-height: 1.55;
-  color: #272b24;
-  background: #f5f2ea;
+  --bs-body-font-family: system-ui, "Thonburi", "Noto Sans Thai", sans-serif;
+  --bs-body-color: #272b24;
+  --bs-body-bg: #f5f2ea;
+  --bs-border-color: #dfdbcf;
+  --task-surface: #fffdf8;
+  --task-green: #34563d;
+  --task-green-dark: #25432e;
+  --task-green-light: #e1eddf;
   color-scheme: light;
 }
 
-* { box-sizing: border-box; }
+.workspace { max-width: 55rem; }
 
-body { margin: 0; }
-
-.workspace {
-  width: min(calc(100% - 2rem), 55rem);
-  margin: clamp(2.5rem, 10vh, 7rem) auto 3rem;
-}
-
-h1 {
-  margin: 0 0 1.35rem;
+.workspace h1 {
   font-size: clamp(2rem, 6vw, 3.25rem);
   line-height: 1.2;
 }
 
-.composer, .task-list, .list-message {
-  background: #fffdf8;
-  border: 1px solid #dfdbcf;
-  border-radius: 1rem;
+.card {
+  --bs-card-bg: var(--task-surface);
+  --bs-card-border-color: var(--bs-border-color);
 }
 
-.composer {
-  padding: clamp(1rem, 3vw, 1.5rem);
-  box-shadow: 0 0.375rem 1.25rem #443f2910;
+.btn-primary {
+  --bs-btn-bg: var(--task-green);
+  --bs-btn-border-color: var(--task-green);
+  --bs-btn-hover-bg: var(--task-green-dark);
+  --bs-btn-hover-border-color: var(--task-green-dark);
+  --bs-btn-active-bg: var(--task-green-dark);
+  --bs-btn-active-border-color: var(--task-green-dark);
+  --bs-btn-disabled-bg: var(--task-green);
+  --bs-btn-disabled-border-color: var(--task-green);
+  --bs-btn-focus-shadow-rgb: 52, 86, 61;
 }
 
-label {
-  display: block;
-  margin-bottom: 0.4rem;
-  font-weight: 650;
+.btn-outline-secondary {
+  --bs-btn-color: var(--task-green);
+  --bs-btn-border-color: #c7cbbd;
+  --bs-btn-hover-color: var(--task-green-dark);
+  --bs-btn-hover-bg: var(--task-green-light);
+  --bs-btn-hover-border-color: #a6b5a2;
+  --bs-btn-active-color: var(--task-green-dark);
+  --bs-btn-active-bg: var(--task-green-light);
+  --bs-btn-active-border-color: #a6b5a2;
+  --bs-btn-disabled-color: var(--task-green);
+  --bs-btn-disabled-border-color: #c7cbbd;
+  --bs-btn-focus-shadow-rgb: 52, 86, 61;
 }
 
-.form-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(9rem, auto) auto;
-  align-items: end;
-  gap: 0.65rem;
+.form-control:focus,
+.form-select:focus {
+  border-color: #718c73;
+  box-shadow: 0 0 0 0.2rem rgb(52 86 61 / 18%);
 }
 
-input, button {
-  min-height: 2.75rem;
-  border-radius: 0.6rem;
-  font: inherit;
+.workspace :focus-visible { outline: 2px solid var(--task-green); outline-offset: 2px; }
+
+.alert-success {
+  --bs-alert-color: var(--task-green-dark);
+  --bs-alert-bg: var(--task-green-light);
+  --bs-alert-border-color: #b8cfb4;
 }
 
-input {
-  min-width: 0;
-  width: 100%;
-  padding: 0.55rem 0.7rem;
-  color: inherit;
-  background: #fff;
-  border: 1px solid #797b70;
+.due-filter { width: min(100%, 15rem); }
+
+.task-table { background: var(--task-surface); }
+
+.task-table .table {
+  --bs-table-bg: var(--task-surface);
+  --bs-table-color: var(--bs-body-color);
+  --bs-table-border-color: var(--bs-border-color);
+  min-width: 38rem;
 }
 
-input::placeholder { color: #64665d; }
-
-input[aria-invalid="true"] { border-color: #a12827; }
-
-button {
-  padding: 0.55rem 1rem;
-  border: 1px solid transparent;
-  background: #34563d;
-  color: #fff;
-  font-weight: 650;
+.task-table thead {
+  --bs-table-bg: #f0eee5;
+  --bs-table-color: #3f483d;
   white-space: nowrap;
-  cursor: pointer;
 }
 
-button:hover:not(:disabled) { background: #25432e; }
-button:disabled { opacity: 0.68; cursor: default; }
-
-:focus-visible {
-  outline: 2px solid #244f37;
-  outline-offset: 2px;
-}
-
-.task-list, .list-message { margin: 1.2rem 0 0; }
-
-.list-message {
-  padding: 1.25rem;
-  color: #52584e;
-  text-align: center;
-}
-
-.active-tasks { margin-top: 1.2rem; }
-
-.task-views { display: flex; gap: 0.4rem; margin-bottom: 0.65rem; }
-.task-views button[aria-pressed="false"] {
-  background: #fffdf8;
-  color: #34563d;
-  border-color: #c7cbbd;
-}
-
-.task-table {
-  overflow-x: auto;
-  border: 1px solid #dfdbcf;
-  border-radius: 1rem;
-  background: #fffdf8;
-}
-
-.task-table table { width: 100%; min-width: 38rem; border-collapse: collapse; }
-.task-table th, .task-table td { text-align: start; padding: 0.75rem; }
-.task-table th { background: #f0eee5; color: #3f483d; white-space: nowrap; }
-.task-table td { vertical-align: top; border-top: 1px solid #e7e3d9; }
 .task-table th:first-child, .task-table th:last-child { width: 1%; }
 .task-table td.due-date { width: 10rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.task-table .clear-date { display: block; margin-top: 0.35rem; min-height: 2rem; padding-block: 0.25rem; font-size: 0.85rem; }
-.task-table .task-title { display: block; }
-.table-message { margin: 0; padding: 1rem; text-align: center; color: #52584e; }
-
-.sortable-heading { display: flex; gap: 0.35rem; align-items: center; }
-
-button.sort-button {
-  display: inline-grid;
-  place-items: center;
-  width: 1.9rem;
-  min-height: 1.9rem;
-  padding: 0;
-  background: #fffdf8;
-  border-color: #c7cbbd;
-  color: #34563d;
-}
-
-button.sort-button img { display: block; width: 0.8rem; height: 1rem; }
-button.sort-button:hover, th[aria-sort] button.sort-button { background: #34563d; }
-button.sort-button:hover img, th[aria-sort] button.sort-button img { filter: invert(1); }
-
-.task-list { list-style: none; padding: 0; }
-
-.task-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.85rem;
-  padding: 0.9rem clamp(1rem, 3vw, 1.5rem);
-}
-
-.task-row + .task-row { border-top: 1px solid #e7e3d9; }
-.task-title { flex: 1; min-width: 0; }
 .task-title { overflow-wrap: anywhere; }
 
-.task-actions { display: flex; gap: 0.4rem; }
-.task-actions button, .trash .task-row button { padding-inline: 0.65rem; }
-
-button.secondary {
-  color: #34563d;
-  background: #fffdf8;
-  border-color: #c7cbbd;
+.sort-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
 }
 
-button.secondary:hover:not(:disabled) { background: #edf1e8; }
+.sort-button img { width: 0.8rem; height: 1rem; }
+.sort-button.btn-primary img { filter: invert(1); }
 
-button.danger {
-  color: #922a27;
-  background: #fffdf8;
-  border-color: #dec9c5;
-}
-
-button.danger:hover:not(:disabled) { background: #f9ebe8; }
+.task-status { min-width: 7.5rem; }
+.task-done { color: var(--task-green-dark); background-color: var(--task-green-light); }
 
 .trash {
-  margin-top: 1.2rem;
-  border: 1px solid #dfdbcf;
-  border-radius: 1rem;
-  background: #fffdf8;
+  --bs-accordion-bg: var(--task-surface);
+  --bs-accordion-border-color: var(--bs-border-color);
+  --bs-accordion-active-color: var(--task-green-dark);
+  --bs-accordion-active-bg: var(--task-green-light);
+  --bs-accordion-btn-focus-border-color: #718c73;
+  --bs-accordion-btn-focus-box-shadow: 0 0 0 0.2rem rgb(52 86 61 / 18%);
 }
 
-.trash summary {
-  padding: 0.85rem clamp(1rem, 3vw, 1.5rem);
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.trash .task-list { margin: 0; border: 0; border-top: 1px solid #dfdbcf; border-radius: 0 0 1rem 1rem; }
-.trash-message { margin: 0; padding: 0.55rem clamp(1rem, 3vw, 1.5rem) 1rem; }
-
-@media (max-width: 34rem) {
-  .form-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .form-row > div:first-child { grid-column: 1 / -1; }
-  .task-row { flex-wrap: wrap; }
-}
-
-.task-status {
-  min-height: 2.35rem;
-  padding: 0.25rem 0.4rem;
-  border: 1px solid #c7cbbd;
-  border-radius: 0.6rem;
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #51564a;
-  background: #eeeee6;
-}
-
-.task-status:has(option[value="done"]:checked) { color: #25442f; background: #e1eddf; }
-
-.error { color: #922a27; margin: 0.6rem 0 0; }
-.list-message .error { margin: 0 0 0.75rem; }
+.trash summary { cursor: pointer; border-radius: var(--bs-accordion-border-radius); }
+.trash:not([open]) summary { background: var(--task-surface); color: var(--bs-body-color); box-shadow: none; }
+.trash:not([open]) summary::after { transform: none; }
+.trash[open] summary { border-end-start-radius: 0; border-end-end-radius: 0; }
+.trash ::-webkit-details-marker { display: none; }
+.trash .list-group { --bs-list-group-bg: var(--task-surface); --bs-list-group-border-color: var(--bs-border-color); }
