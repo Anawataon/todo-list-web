@@ -5,7 +5,10 @@ interface Task {
   id: string;
   title: string;
   completed: boolean;
+  dueDate: string | null;
 }
+
+const TASK_FIELDS = `id, title, completed, to_char(due_date, 'YYYY-MM-DD') AS "dueDate"`;
 
 @Injectable()
 export class TaskStore implements OnModuleInit, OnApplicationShutdown {
@@ -28,6 +31,7 @@ export class TaskStore implements OnModuleInit, OnApplicationShutdown {
         created_at timestamptz NOT NULL DEFAULT clock_timestamp()
       );
       ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS due_date date;
     `);
   }
 
@@ -37,7 +41,7 @@ export class TaskStore implements OnModuleInit, OnApplicationShutdown {
 
   async list(): Promise<Task[]> {
     const { rows } = await this.pool.query<Task>(`
-      SELECT id, title, completed
+      SELECT ${TASK_FIELDS}
       FROM tasks
       WHERE deleted_at IS NULL
       ORDER BY created_at DESC, id DESC
@@ -47,7 +51,7 @@ export class TaskStore implements OnModuleInit, OnApplicationShutdown {
 
   async listDeleted(): Promise<Task[]> {
     const { rows } = await this.pool.query<Task>(`
-      SELECT id, title, completed
+      SELECT ${TASK_FIELDS}
       FROM tasks
       WHERE deleted_at IS NOT NULL
       ORDER BY deleted_at DESC, id DESC
@@ -55,20 +59,29 @@ export class TaskStore implements OnModuleInit, OnApplicationShutdown {
     return rows;
   }
 
-  async create(title: string): Promise<Task> {
+  async create(title: string, dueDate: string | null): Promise<Task> {
     const { rows } = await this.pool.query<Task>(
-      'INSERT INTO tasks (title) VALUES ($1) RETURNING id, title, completed',
-      [title],
+      `INSERT INTO tasks (title, due_date) VALUES ($1, $2) RETURNING ${TASK_FIELDS}`,
+      [title, dueDate],
     );
     return rows[0];
   }
 
-  async rename(id: string, title: string): Promise<Task | undefined> {
+  async updateDetails(id: string, title: string, dueDate?: string | null): Promise<Task | undefined> {
     const { rows } = await this.pool.query<Task>(`
-      UPDATE tasks SET title = $2
+      UPDATE tasks SET title = $2, due_date = CASE WHEN $3 THEN $4::date ELSE due_date END
       WHERE id = $1 AND deleted_at IS NULL
-      RETURNING id, title, completed
-    `, [id, title]);
+      RETURNING ${TASK_FIELDS}
+    `, [id, title, dueDate !== undefined, dueDate ?? null]);
+    return rows[0];
+  }
+
+  async setCompletion(id: string, completed: boolean): Promise<Task | undefined> {
+    const { rows } = await this.pool.query<Task>(`
+      UPDATE tasks SET completed = $2
+      WHERE id = $1 AND deleted_at IS NULL
+      RETURNING ${TASK_FIELDS}
+    `, [id, completed]);
     return rows[0];
   }
 
@@ -76,7 +89,7 @@ export class TaskStore implements OnModuleInit, OnApplicationShutdown {
     const { rows } = await this.pool.query<Task>(`
       UPDATE tasks SET deleted_at = clock_timestamp()
       WHERE id = $1 AND deleted_at IS NULL
-      RETURNING id, title, completed
+      RETURNING ${TASK_FIELDS}
     `, [id]);
     return rows[0];
   }

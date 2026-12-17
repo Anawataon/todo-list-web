@@ -11,12 +11,17 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { normalizeTaskDueDate } from './task-date';
 import { TaskStore } from './task-store';
 import { normalizeTaskTitle } from './task-title';
 
-function readTitle(body: { title?: unknown } | undefined): string {
+type TaskDetails = { title?: unknown; dueDate?: unknown };
+
+function readDetails(body: TaskDetails | undefined) {
   try {
-    return normalizeTaskTitle(body?.title);
+    const title = normalizeTaskTitle(body?.title);
+    const dueDate = body?.dueDate === undefined ? undefined : normalizeTaskDueDate(body.dueDate);
+    return { title, dueDate };
   } catch (error) {
     throw new BadRequestException((error as TypeError).message);
   }
@@ -53,13 +58,23 @@ export class TaskController {
   }
 
   @Post()
-  create(@Body() body: { title?: unknown } | undefined) {
-    return this.store.create(readTitle(body));
+  create(@Body() body: TaskDetails | undefined) {
+    const { title, dueDate } = readDetails(body);
+    return this.store.create(title, dueDate ?? null);
   }
 
   @Patch(':id')
-  async rename(@Param('id') id: string, @Body() body: { title?: unknown } | undefined) {
-    return requireTask(await this.store.rename(readId(id), readTitle(body)));
+  async updateDetails(@Param('id') id: string, @Body() body: TaskDetails | undefined) {
+    const { title, dueDate } = readDetails(body);
+    return requireTask(await this.store.updateDetails(readId(id), title, dueDate));
+  }
+
+  @Patch(':id/completion')
+  async setCompletion(@Param('id') id: string, @Body() body: { completed?: unknown } | undefined) {
+    if (typeof body?.completed !== 'boolean') {
+      throw new BadRequestException('ระบุสถานะเสร็จแล้วเป็น true หรือ false');
+    }
+    return requireTask(await this.store.setCompletion(readId(id), body.completed));
   }
 
   @Delete(':id')

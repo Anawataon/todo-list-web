@@ -12,7 +12,7 @@ function queryTestDatabase(sql) {
 }
 
 function rows(page) {
-  return page.getByRole('list', { name: 'งานทั้งหมด' }).getByRole('listitem');
+  return page.getByRole('table', { name: 'งานทั้งหมด' }).locator('tbody tr');
 }
 
 function deletedRows(page) {
@@ -21,6 +21,11 @@ function deletedRows(page) {
 
 function openTrash(page) {
   return page.getByText('งานที่ลบแล้ว', { exact: true }).click();
+}
+
+function sortIcon(page, column, direction) {
+  const order = direction === 'asc' ? 'จากน้อยไปมาก' : 'จากมากไปน้อย';
+  return page.getByRole('button', { name: `เรียง${column}${order}`, exact: true });
 }
 
 async function addTask(page, title) {
@@ -162,7 +167,7 @@ for (const { label, title } of [
     await fillEdit(row, title);
     await row.getByRole('button', { name: 'บันทึก' }).click();
     await expect(row.getByRole('alert')).toHaveText('กรอกชื่องาน 1–200 ตัวอักษร');
-    await expect(row.getByRole('textbox')).toBeEditable();
+    await expect(row.getByRole('textbox', { name: 'ชื่อใหม่' })).toBeEditable();
     expect(queryTestDatabase('SELECT title FROM tasks')).toBe('อ่านหนังสือ');
   });
 }
@@ -194,7 +199,7 @@ test('opens trash under the active list and orders it by newest deletion', async
       ('งานที่ยังอยู่', '2026-12-02T08:00:00Z', NULL)
   `);
   await page.goto('/');
-  const trash = page.locator('ul[aria-label="งานทั้งหมด"] + details');
+  const trash = page.locator('section[aria-label="รายการหลัก"] + details');
   await expect(trash).toBeVisible();
   await expect(trash).toHaveJSProperty('open', false);
   await openTrash(page);
@@ -245,4 +250,152 @@ test('enforces task state for rename and both kinds of delete', async ({ page, r
   expect((await request.delete('/api/tasks/1')).status()).toBe(404);
   expect((await request.patch('/api/tasks/1', { data: { title: 'ชื่อใหม่' } })).status()).toBe(404);
   expect(queryTestDatabase('SELECT deleted_at FROM tasks WHERE id = 1')).toBe(deletedAt);
+});
+
+test('changes only the selected duplicate with a reversible checkbox', async ({ page }) => {
+  queryTestDatabase(`
+    INSERT INTO tasks (title, due_date, created_at) VALUES
+      ('ซื้อกาแฟ', '2026-12-01', '2026-12-01T08:00:00Z'),
+      ('ซื้อกาแฟ', '2026-12-02', '2026-12-02T08:00:00Z')
+  `);
+  await page.goto('/');
+  const checkbox = rows(page).nth(1).getByRole('checkbox');
+  await checkbox.click();
+  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ', 'เสร็จแล้ว']);
+  await expect(rows(page).locator('.due-date')).toHaveText(['2026-12-02', '2026-12-01']);
+  await page.reload();
+  await expect(checkbox).toBeChecked();
+  await checkbox.click();
+  await expect(rows(page).locator('.status')).toHaveText(['ยังไม่เสร็จ', 'ยังไม่เสร็จ']);
+  expect(queryTestDatabase('SELECT count(*) FROM tasks WHERE completed')).toBe('0');
+});
+
+test('sorts Thai and English names both ways and breaks ties by creation time', async ({ page }) => {
+  queryTestDatabase(`
+    INSERT INTO tasks (title, due_date, created_at) VALUES
+      ('กวาดบ้าน', '2026-12-01', '2026-12-01T08:00:00Z'),
+      ('ขอเอกสาร', '2026-12-02', '2026-12-02T08:00:00Z'),
+      ('Zebra', '2026-12-03', '2026-12-03T08:00:00Z'),
+      ('Apple', '2026-12-04', '2026-12-04T08:00:00Z'),
+      ('Apple', '2026-12-05', '2026-12-05T08:00:00Z')
+  `);
+  await page.goto('/');
+  const asc = sortIcon(page, 'ชื่องาน', 'asc');
+  const desc = sortIcon(page, 'ชื่องาน', 'desc');
+  await expect(page.getByRole('columnheader')).toHaveCount(4);
+  await asc.click();
+  await expect(asc).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page).locator('.task-title')).toHaveText(['กวาดบ้าน', 'ขอเอกสาร', 'Apple', 'Apple', 'Zebra']);
+  await expect(rows(page).locator('.due-date')).toHaveText(['2026-12-01', '2026-12-02', '2026-12-05', '2026-12-04', '2026-12-03']);
+  await desc.click();
+  await expect(asc).toHaveAttribute('aria-pressed', 'false');
+  await expect(desc).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page).locator('.task-title')).toHaveText(['Zebra', 'Apple', 'Apple', 'ขอเอกสาร', 'กวาดบ้าน']);
+  await expect(rows(page).locator('.due-date')).toHaveText(['2026-12-03', '2026-12-05', '2026-12-04', '2026-12-02', '2026-12-01']);
+});
+
+test('sorts by due date with undated tasks last and clears the previous sort', async ({ page }) => {
+  queryTestDatabase(`
+    INSERT INTO tasks (title, due_date, created_at) VALUES
+      ('งานกำหนดไกล', '2026-12-26', '2026-12-01T08:00:00Z'),
+      ('งานเสมอเดิม', '2026-12-19', '2026-12-02T08:00:00Z'),
+      ('งานเสมอใหม่', '2026-12-19', '2026-12-03T08:00:00Z'),
+      ('งานไม่มีวัน', NULL, '2026-12-04T08:00:00Z'),
+      ('งานกำหนดใกล้', '2026-12-18', '2026-12-05T08:00:00Z')
+  `);
+  await page.goto('/');
+  const nameAsc = sortIcon(page, 'ชื่องาน', 'asc');
+  const dateAsc = sortIcon(page, 'วันครบกำหนด', 'asc');
+  const dateDesc = sortIcon(page, 'วันครบกำหนด', 'desc');
+  await nameAsc.click();
+  await dateAsc.click();
+  await expect(nameAsc).toHaveAttribute('aria-pressed', 'false');
+  await expect(dateAsc).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page).locator('.task-title')).toHaveText(['งานกำหนดใกล้', 'งานเสมอใหม่', 'งานเสมอเดิม', 'งานกำหนดไกล', 'งานไม่มีวัน']);
+  await expect(rows(page).last().locator('.due-date')).toHaveText('—');
+  await dateDesc.click();
+  await expect(rows(page).locator('.task-title')).toHaveText(['งานกำหนดไกล', 'งานเสมอใหม่', 'งานเสมอเดิม', 'งานกำหนดใกล้', 'งานไม่มีวัน']);
+  await dateDesc.click();
+  await expect(page.locator('th[aria-sort], .sort-button[aria-pressed="true"]')).toHaveCount(0);
+  await expect(rows(page).locator('.task-title')).toHaveText(['งานกำหนดใกล้', 'งานไม่มีวัน', 'งานเสมอใหม่', 'งานเสมอเดิม', 'งานกำหนดไกล']);
+});
+
+test('creates a past due date, edits it, and clears it explicitly', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('วันครบกำหนด', { exact: true }).fill('2024-02-29');
+  await addTask(page, 'ยื่นเอกสาร');
+  const row = rows(page).first();
+  await expect(row.locator('.due-date')).toHaveText('2024-02-29');
+  await page.reload();
+  await expect(row.locator('.due-date')).toHaveText('2024-02-29');
+  await row.getByRole('button', { name: 'แก้ไข' }).click();
+  await row.getByLabel('แก้ไขวันครบกำหนด').fill('2025-01-02');
+  await row.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(row.locator('.due-date')).toHaveText('2025-01-02');
+  await row.getByRole('button', { name: 'แก้ไข' }).click();
+  await row.getByRole('button', { name: 'ล้างวันที่' }).click();
+  await row.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(row.locator('.due-date')).toHaveText('—');
+  await page.reload();
+  await expect(row.locator('.due-date')).toHaveText('—');
+});
+
+test('filters completed rows and keeps sorting while switching views, then resets on reload', async ({ page }) => {
+  queryTestDatabase(`
+    INSERT INTO tasks (title, completed, created_at, deleted_at) VALUES
+      ('Zebra', true, '2026-12-01T08:00:00Z', NULL),
+      ('Apple', true, '2026-12-02T08:00:00Z', NULL),
+      ('Banana', false, '2026-12-03T08:00:00Z', NULL),
+      ('Deleted', true, '2026-12-04T08:00:00Z', '2026-12-05T08:00:00Z')
+  `);
+  await page.goto('/');
+  const sort = sortIcon(page, 'ชื่องาน', 'desc');
+  const views = page.getByRole('group', { name: 'มุมมองรายการงาน' });
+  const all = views.getByRole('button', { name: 'ทั้งหมด' });
+  await sort.click();
+  await views.getByRole('button', { name: 'เสร็จแล้ว' }).click();
+  await expect(rows(page).locator('.task-title')).toHaveText(['Zebra', 'Apple']);
+  await expect(sort).toHaveAttribute('aria-pressed', 'true');
+  await rows(page).first().getByRole('checkbox').click();
+  await expect(rows(page).locator('.task-title')).toHaveText(['Apple']);
+  await all.click();
+  await expect(rows(page).locator('.task-title')).toHaveText(['Zebra', 'Banana', 'Apple']);
+  await page.reload();
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  await expect(sort).toHaveAttribute('aria-pressed', 'false');
+  await expect(rows(page).locator('.task-title')).toHaveText(['Banana', 'Apple', 'Zebra']);
+});
+
+test('keeps trash ordered by deletion while changing view and sort', async ({ page }) => {
+  queryTestDatabase(`
+    INSERT INTO tasks (title, completed, due_date, deleted_at) VALUES
+      ('Apple', false, '2026-12-30', '2026-12-03T08:00:00Z'),
+      ('Zebra', true, '2026-12-01', '2026-12-04T08:00:00Z'),
+      ('งานหลัก', true, NULL, NULL)
+  `);
+  await page.goto('/');
+  await sortIcon(page, 'ชื่องาน', 'asc').click();
+  await page.getByRole('group', { name: 'มุมมองรายการงาน' }).getByRole('button', { name: 'เสร็จแล้ว' }).click();
+  await expect(page.locator('details')).toHaveJSProperty('open', false);
+  await openTrash(page);
+  await expect(deletedRows(page).locator('.task-title')).toHaveText(['Zebra', 'Apple']);
+  await deletedRows(page).first().getByRole('button', { name: 'ลบถาวร' }).click();
+  await expect(deletedRows(page).locator('.task-title')).toHaveText(['Apple']);
+  await page.reload();
+  await openTrash(page);
+  await expect(deletedRows(page).locator('.task-title')).toHaveText(['Apple']);
+});
+
+test('preserves omitted dates on rename and rejects completion of a deleted task', async ({ request }) => {
+  queryTestDatabase(`INSERT INTO tasks (title, due_date) VALUES ('อ่านหนังสือ', '2024-02-29')`);
+  const rename = await request.patch('/api/tasks/1', { data: { title: 'ชื่อใหม่' } });
+  expect(rename.status()).toBe(200);
+  expect(await rename.json()).toMatchObject({ title: 'ชื่อใหม่', dueDate: '2024-02-29' });
+  for (let repeat = 0; repeat < 2; repeat += 1) {
+    const completed = await request.patch('/api/tasks/1/completion', { data: { completed: true } });
+    expect(await completed.json()).toMatchObject({ completed: true });
+  }
+  expect((await request.delete('/api/tasks/1')).status()).toBe(200);
+  expect((await request.patch('/api/tasks/1/completion', { data: { completed: false } })).status()).toBe(404);
+  expect(queryTestDatabase('SELECT completed FROM tasks WHERE id = 1')).toBe('t');
 });
