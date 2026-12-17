@@ -7,7 +7,7 @@
     "build:api": "tsc --project tsconfig.json",
     "build:ui": "vite build ui --outDir ../web-dist --emptyOutDir",
     "start": "node dist/main.js",
-    "test": "npm run build:api && node --experimental-test-coverage --test-coverage-include=dist/task-title.js --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=100 --test ../04.Tests/unit/*.test.cjs"
+    "test": "npm run build:api -- --sourceMap && node --enable-source-maps --experimental-test-coverage --test-coverage-include='**/tasks.{js,ts}' --test-coverage-include='**/task-title.{js,ts}' --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=100 --test ../04.Tests/unit/*.test.cjs"
   },
   "engines": {
     "node": ">=22.12"

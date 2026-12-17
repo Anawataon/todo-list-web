@@ -3,7 +3,8 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { resolve } from 'node:path';
-import { TaskController, TaskStore } from './tasks';
+import { TaskStore } from './task-store';
+import { TaskController } from './tasks';
 
 @Module({ controllers: [TaskController], providers: [TaskStore] })
 class AppModule {}

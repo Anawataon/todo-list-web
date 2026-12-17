@@ -100,7 +100,49 @@ button:disabled { opacity: 0.68; cursor: default; }
 }
 
 .task-row + .task-row { border-top: 1px solid #e7e3d9; }
+.task-title, .task-edit { flex: 1; min-width: 0; }
 .task-title { overflow-wrap: anywhere; }
+
+.task-actions { display: flex; gap: 0.4rem; }
+.task-edit .task-actions { margin-top: 0.6rem; }
+.task-actions button, .trash .task-row button { padding-inline: 0.65rem; }
+
+button.secondary {
+  color: #34563d;
+  background: #fffdf8;
+  border-color: #c7cbbd;
+}
+
+button.secondary:hover:not(:disabled) { background: #edf1e8; }
+
+button.danger {
+  color: #922a27;
+  background: #fffdf8;
+  border-color: #dec9c5;
+}
+
+button.danger:hover:not(:disabled) { background: #f9ebe8; }
+
+.trash {
+  margin-top: 1.2rem;
+  border: 1px solid #dfdbcf;
+  border-radius: 1rem;
+  background: #fffdf8;
+}
+
+.trash summary {
+  padding: 0.85rem clamp(1rem, 3vw, 1.5rem);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.trash .task-list { margin: 0; border: 0; border-top: 1px solid #dfdbcf; border-radius: 0 0 1rem 1rem; }
+.trash-message { margin: 0; padding: 0.55rem clamp(1rem, 3vw, 1.5rem) 1rem; }
+
+@media (max-width: 34rem) {
+  .task-row { flex-wrap: wrap; }
+  .task-row > .task-actions, .task-row > .task-edit { flex-basis: 100%; }
+}
 
 .status {
   flex: none;

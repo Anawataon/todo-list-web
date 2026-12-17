@@ -2,65 +2,38 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Header,
-  Injectable,
-  OnApplicationShutdown,
-  OnModuleInit,
+  HttpCode,
+  NotFoundException,
+  Param,
+  Patch,
   Post,
 } from '@nestjs/common';
-import { Pool } from 'pg';
+import { TaskStore } from './task-store';
 import { normalizeTaskTitle } from './task-title';
 
-interface Task {
-  id: string;
-  title: string;
-  completed: boolean;
+function readTitle(body: { title?: unknown } | undefined): string {
+  try {
+    return normalizeTaskTitle(body?.title);
+  } catch (error) {
+    throw new BadRequestException((error as TypeError).message);
+  }
 }
 
-@Injectable()
-export class TaskStore implements OnModuleInit, OnApplicationShutdown {
-  private readonly pool: Pool;
-
-  constructor() {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
-      throw new Error('DATABASE_URL is required');
-    }
-    this.pool = new Pool({ connectionString, connectionTimeoutMillis: 5_000 });
+function readId(id: string): string {
+  if (!/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
+    throw new BadRequestException('รหัสงานไม่ถูกต้อง');
   }
+  return id;
+}
 
-  async onModuleInit() {
-    await this.pool.query(`
-      CREATE TABLE IF NOT EXISTS tasks (
-        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-        title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
-        completed boolean NOT NULL DEFAULT false,
-        created_at timestamptz NOT NULL DEFAULT clock_timestamp()
-      )
-    `);
+function requireTask<T>(task: T | undefined): T {
+  if (task === undefined) {
+    throw new NotFoundException('ไม่พบงานในรายการนี้');
   }
-
-  async onApplicationShutdown() {
-    await this.pool.end();
-  }
-
-  async list(): Promise<Task[]> {
-    const { rows } = await this.pool.query<Task>(`
-      SELECT id, title, completed
-      FROM tasks
-      ORDER BY created_at DESC, id DESC
-    `);
-    return rows;
-  }
-
-  async create(title: string): Promise<Task> {
-    const { rows } = await this.pool.query<Task>(
-      'INSERT INTO tasks (title) VALUES ($1) RETURNING id, title, completed',
-      [title],
-    );
-    return rows[0];
-  }
+  return task;
 }
 
 @Controller('api/tasks')
@@ -73,17 +46,30 @@ export class TaskController {
     return this.store.list();
   }
 
+  @Get('deleted')
+  @Header('Cache-Control', 'no-store')
+  listDeleted() {
+    return this.store.listDeleted();
+  }
+
   @Post()
   create(@Body() body: { title?: unknown } | undefined) {
-    let title: string;
-    try {
-      title = normalizeTaskTitle(body?.title);
-    } catch (error) {
-      if (error instanceof TypeError) {
-        throw new BadRequestException(error.message);
-      }
-      throw error;
-    }
-    return this.store.create(title);
+    return this.store.create(readTitle(body));
+  }
+
+  @Patch(':id')
+  async rename(@Param('id') id: string, @Body() body: { title?: unknown } | undefined) {
+    return requireTask(await this.store.rename(readId(id), readTitle(body)));
+  }
+
+  @Delete(':id')
+  async softDelete(@Param('id') id: string) {
+    return requireTask(await this.store.softDelete(readId(id)));
+  }
+
+  @Delete('deleted/:id')
+  @HttpCode(204)
+  async hardDelete(@Param('id') id: string) {
+    requireTask(await this.store.hardDelete(readId(id)));
   }
 }
