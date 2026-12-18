@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
-const { normalizeTaskTitle } = require('../../03.Code/dist/task-title.js');
+const { normalizeTaskTitle } = require('../../03.Code/backend/dist/task-title.js');
 
 test('trims leading and trailing whitespace without changing the title itself', () => {
   assert.equal(normalizeTaskTitle('  ซื้อกาแฟ  '), 'ซื้อกาแฟ');

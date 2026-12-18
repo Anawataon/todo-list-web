@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test, mock } = require('node:test');
-const { TaskController } = require('../../03.Code/dist/tasks.js');
+const { TaskController } = require('../../03.Code/backend/dist/tasks.js');
 
 const task = { id: '42', title: 'ซื้อกาแฟ', completed: true };
 const statusIs = (status) => (error) => error.getStatus() === status;

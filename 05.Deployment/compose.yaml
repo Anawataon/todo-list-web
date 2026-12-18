@@ -13,11 +13,30 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1));"]
       interval: 3s
       timeout: 3s
       retries: 12
+
+  flyway:
+    image: flyway/flyway:13.12.2-alpine
+    command: ["migrate"]
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/todolist
+      FLYWAY_USER: todolist
+      FLYWAY_PASSWORD: todolist-local
+      FLYWAY_SCHEMAS: public
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_BASELINE_ON_MIGRATE: "true"
+      FLYWAY_BASELINE_VERSION: "0"
+    volumes:
+      - ../03.Code/backend/migrations:/flyway/sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:17-bookworm

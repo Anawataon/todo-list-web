@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextSort, visibleTasks } from '../../03.Code/ui/task-view.mjs';
+import { nextSort, visibleTasks } from '../../03.Code/frontend/src/task-view.mjs';
 
 const tasks = [
   { id: '6', title: 'ขอเอกสาร', dueDate: null, completed: true },

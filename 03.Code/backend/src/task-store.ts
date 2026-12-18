@@ -1,4 +1,4 @@
-import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { Pool } from 'pg';
 
 interface Task {
@@ -11,7 +11,7 @@ interface Task {
 const TASK_FIELDS = `id, title, completed, to_char(due_date, 'YYYY-MM-DD') AS "dueDate"`;
 
 @Injectable()
-export class TaskStore implements OnModuleInit, OnApplicationShutdown {
+export class TaskStore implements OnApplicationShutdown {
   private readonly pool: Pool;
 
   constructor() {
@@ -20,19 +20,6 @@ export class TaskStore implements OnModuleInit, OnApplicationShutdown {
       throw new Error('DATABASE_URL is required');
     }
     this.pool = new Pool({ connectionString, connectionTimeoutMillis: 5_000 });
-  }
-
-  async onModuleInit() {
-    await this.pool.query(`
-      CREATE TABLE IF NOT EXISTS tasks (
-        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-        title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
-        completed boolean NOT NULL DEFAULT false,
-        created_at timestamptz NOT NULL DEFAULT clock_timestamp()
-      );
-      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
-      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS due_date date;
-    `);
   }
 
   async onApplicationShutdown() {

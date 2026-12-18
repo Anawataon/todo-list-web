@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { normalizeTaskDueDate } = require('../../03.Code/dist/task-date.js');
+const { normalizeTaskDueDate } = require('../../03.Code/backend/dist/task-date.js');
 
 test('accepts an optional date and calendar dates without a time or future restriction', () => {
   assert.equal(normalizeTaskDueDate(null), null);

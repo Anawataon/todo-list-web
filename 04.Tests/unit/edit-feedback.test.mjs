@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scheduleEditFeedbackDismissal } from '../../03.Code/ui/edit-feedback.mjs';
+import { scheduleEditFeedbackDismissal } from '../../03.Code/frontend/src/edit-feedback.mjs';
 
 test('dismisses edit feedback only after three seconds', ({ mock }) => {
   mock.timers.enable({ apis: ['setTimeout'] });

@@ -2,32 +2,15 @@
   "name": "todolist",
   "version": "0.1.0",
   "private": true,
+  "workspaces": ["frontend", "backend"],
   "scripts": {
     "build": "npm run build:api && npm run build:ui",
-    "build:api": "tsc --project tsconfig.json",
-    "build:ui": "vite build ui --outDir ../web-dist --emptyOutDir",
-    "start": "node dist/main.js",
+    "build:api": "npm run build --workspace @todolist/backend --",
+    "build:ui": "npm run build --workspace @todolist/frontend",
+    "start": "npm run start --workspace @todolist/backend",
     "test": "npm run build:api -- --sourceMap && node --enable-source-maps --experimental-test-coverage --test-coverage-include='**/tasks.{js,ts}' --test-coverage-include='**/task-title.{js,ts}' --test-coverage-include='**/task-date.{js,ts}' --test-coverage-include='**/task-view.mjs' --test-coverage-include='**/edit-feedback.mjs' --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=100 --test ../04.Tests/unit/*.test.*"
   },
   "engines": {
     "node": ">=22.12"
-  },
-  "dependencies": {
-    "@nestjs/common": "^11.1.6",
-    "@nestjs/core": "^11.1.6",
-    "@nestjs/platform-express": "^11.1.6",
-    "pg": "^8.16.3",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
-  },
-  "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/node": "^22.15.0",
-    "@types/pg": "^8.15.5",
-    "bootstrap": "5.2.3",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "typescript": "~5.9.3",
-    "vite": "^7.1.10"
   }
 }
