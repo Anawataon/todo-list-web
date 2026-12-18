@@ -83,6 +83,13 @@
 .task-table td.due-date { width: 10rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .task-title { overflow-wrap: anywhere; }
 
+.task-editor {
+  width: min(100%, calc(100vw - 3rem));
+  background: #f2f6ee;
+}
+
+.task-editor-actions { border-top: 1px solid var(--bs-border-color); padding-top: 0.75rem; }
+
 .sort-button {
   display: inline-grid;
   place-items: center;

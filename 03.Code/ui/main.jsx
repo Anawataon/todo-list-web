@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import sortImage from './assets/sort.svg';
 import sortUpImage from './assets/sort-up.svg';
 import sortDownImage from './assets/sort-down.svg';
+import { scheduleEditFeedbackDismissal } from './edit-feedback.mjs';
 import { nextSort, visibleTasks } from './task-view.mjs';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './styles.css';
@@ -24,6 +25,43 @@ function SortHeader({ label, column, sort, onSort }) {
   );
 }
 
+function TaskEditForm({ draft, error, pending, onChange, onCancel, onSubmit }) {
+  const saving = pending === 'edit';
+  const formRef = useRef(null);
+
+  useLayoutEffect(() => {
+    formRef.current.closest('.table-responsive').scrollLeft = 0;
+  }, []);
+
+  return (
+    <form ref={formRef} className="task-editor border rounded-3 p-3" aria-label="แก้ไขงาน" onSubmit={onSubmit}>
+      <div className="row g-3">
+        <div className="col-12 col-md-7">
+          <label htmlFor="edit-task-title" className="form-label fw-semibold">ชื่องานใหม่</label>
+          <input id="edit-task-title" className={`form-control${error ? ' is-invalid' : ''}`}
+            autoFocus value={draft.title} readOnly={saving}
+            aria-invalid={Boolean(error)} aria-describedby={error ? 'edit-task-error' : undefined}
+            onChange={(event) => onChange('title', event.target.value)} />
+        </div>
+        <div className="col-12 col-md-5">
+          <label htmlFor="edit-task-due-date" className="form-label fw-semibold">วันครบกำหนด</label>
+          <input id="edit-task-due-date" type="date" className="form-control" value={draft.dueDate}
+            readOnly={saving} onChange={(event) => onChange('dueDate', event.target.value)} />
+        </div>
+      </div>
+      {error && <p id="edit-task-error" className="invalid-feedback d-block mb-0" role="alert">{error}</p>}
+      <div className="task-editor-actions d-flex flex-wrap align-items-center justify-content-end gap-2 mt-3">
+        {draft.dueDate && (
+          <button type="button" className="btn btn-outline-secondary btn-sm me-auto" disabled={Boolean(pending)}
+            onClick={() => onChange('dueDate', '')}>ล้างวันที่</button>
+        )}
+        <button type="button" className="btn btn-outline-secondary" disabled={Boolean(pending)} onClick={onCancel}>ยกเลิก</button>
+        <button type="submit" className="btn btn-primary" disabled={Boolean(pending)}>{saving ? 'กำลังบันทึก…' : 'บันทึก'}</button>
+      </div>
+    </form>
+  );
+}
+
 function TaskListApp() {
   const [lists, setLists] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -32,7 +70,7 @@ function TaskListApp() {
   const [dueDate, setDueDate] = useState('');
   const [pending, setPending] = useState('');
   const [submitError, setSubmitError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [success, setSuccess] = useState(null);
   const [editing, setEditing] = useState(null);
   const [editError, setEditError] = useState('');
   const [deleteError, setDeleteError] = useState(null);
@@ -45,6 +83,10 @@ function TaskListApp() {
   const editingVisible = editing !== null && activeTasks.some((task) => task.id === editing.id);
   const emptyMessage = dueFilter !== 'all' ? 'ไม่พบงานที่ตรงกับตัวกรอง' :
     completedOnly ? 'ยังไม่มีงานที่เสร็จแล้ว' : 'ยังไม่มีงาน';
+
+  useEffect(() => scheduleEditFeedbackDismissal(success?.action, () => {
+    setSuccess((current) => current === success ? null : current);
+  }), [success]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,7 +118,7 @@ function TaskListApp() {
     if (pending || lists === null) return;
 
     setPending(action);
-    setSuccess('');
+    setSuccess((current) => current?.action === 'edit' ? current : null);
     onError('');
     try {
       const options = { method };
@@ -108,7 +150,7 @@ function TaskListApp() {
         setLists((current) => ({ ...current, active: [task, ...current.active] }));
         setTitle('');
         setDueDate('');
-        setSuccess('เพิ่มงานสำเร็จ');
+        setSuccess({ action: 'add', message: 'เพิ่มงานสำเร็จ' });
       },
     });
   }
@@ -120,6 +162,11 @@ function TaskListApp() {
     }));
   }
 
+  function changeEdit(field, value) {
+    setEditing((current) => ({ ...current, [field]: value }));
+    setEditError('');
+  }
+
   function saveEdit(event) {
     event.preventDefault();
     void mutate({
@@ -129,7 +176,7 @@ function TaskListApp() {
       onSuccess: (updated) => {
         replaceActive(updated);
         setEditing(null);
-        setSuccess('บันทึกการแก้ไขสำเร็จ');
+        setSuccess({ action: 'edit', message: 'บันทึกการแก้ไขสำเร็จ' });
       },
     });
   }
@@ -205,7 +252,7 @@ function TaskListApp() {
       </form>
 
       <div aria-live="polite" aria-atomic="true">
-        {success && <p className="alert alert-success mt-3 mb-0 py-2">{success}</p>}
+        {success && <p className="alert alert-success mt-3 mb-0 py-2">{success.message}</p>}
       </div>
       {loadFailed && (
         <div className="alert alert-danger mt-3 mb-0">
@@ -250,69 +297,41 @@ function TaskListApp() {
               </thead>
               <tbody>
                 {activeTasks.map((task) => {
-                  const isEditing = editing?.id === task.id;
+                  if (editing?.id === task.id) {
+                    return (
+                      <tr key={task.id}>
+                        <td colSpan={4} className="p-2 p-md-3">
+                          <TaskEditForm draft={editing} error={editError} pending={pending} onChange={changeEdit}
+                            onCancel={() => setEditing(null)} onSubmit={saveEdit} />
+                        </td>
+                      </tr>
+                    );
+                  }
                   return (
                     <tr key={task.id}>
                       <td>
                         <select className={`task-status form-select form-select-sm${task.completed ? ' task-done' : ''}`}
                           aria-label={`สถานะ ${task.title}`}
-                          value={task.completed ? 'done' : 'todo'} disabled={Boolean(pending) || isEditing}
+                          value={task.completed ? 'done' : 'todo'} disabled={Boolean(pending)}
                           onChange={(event) => setCompletion(task.id, event.target.value === 'done')}>
                           <option value="todo">ยังไม่เสร็จ</option>
                           <option value="done">เสร็จแล้ว</option>
                         </select>
                       </td>
-                      <td>
-                        {isEditing ? (
-                          <form id="task-edit" onSubmit={saveEdit}>
-                            <label htmlFor="edit-task-title" className="form-label mb-1">ชื่อใหม่</label>
-                            <input id="edit-task-title" className={`form-control form-control-sm${editError ? ' is-invalid' : ''}`}
-                              autoFocus value={editing.title} readOnly={pending === 'edit'}
-                              aria-invalid={Boolean(editError)} aria-describedby={editError ? 'edit-task-error' : undefined}
-                              onChange={(event) => {
-                                setEditing({ ...editing, title: event.target.value });
-                                setEditError('');
-                              }} />
-                            {editError && <p id="edit-task-error" className="invalid-feedback d-block mb-0" role="alert">{editError}</p>}
-                          </form>
-                        ) : <span className="task-title">{task.title}</span>}
-                      </td>
+                      <td><span className="task-title">{task.title}</span></td>
                       <td className="due-date">
-                        {isEditing ? (
-                          <>
-                            <input type="date" className="form-control form-control-sm" form="task-edit" aria-label="แก้ไขวันครบกำหนด"
-                              value={editing.dueDate} readOnly={pending === 'edit'} onChange={(event) => {
-                                setEditing({ ...editing, dueDate: event.target.value });
-                                setEditError('');
-                              }} />
-                            {editing.dueDate && (
-                              <button type="button" className="btn btn-outline-secondary btn-sm d-block mt-1" disabled={Boolean(pending)} onClick={() => {
-                                setEditing({ ...editing, dueDate: '' });
-                                setEditError('');
-                              }}>ล้างวันที่</button>
-                            )}
-                          </>
-                        ) : task.dueDate ? <time dateTime={task.dueDate}>{task.dueDate}</time> : '—'}
+                        {task.dueDate ? <time dateTime={task.dueDate}>{task.dueDate}</time> : '—'}
                       </td>
                       <td>
-                        {isEditing ? (
-                          <div key="edit-actions" className="d-flex gap-1 text-nowrap">
-                            <button type="submit" className="btn btn-primary btn-sm" form="task-edit" disabled={Boolean(pending)}>บันทึก</button>
-                            <button type="button" className="btn btn-outline-secondary btn-sm" disabled={Boolean(pending)} onClick={() => setEditing(null)}>
-                              ยกเลิก
-                            </button>
-                          </div>
-                        ) : (
-                          <div key="view-actions" className="d-flex gap-1 text-nowrap">
-                            <button type="button" className="btn btn-outline-secondary btn-sm" disabled={Boolean(pending) || editingVisible} onClick={() => {
-                              setEditError('');
-                              setEditing({ id: task.id, title: task.title, dueDate: task.dueDate ?? '' });
-                            }}>แก้ไข</button>
-                            <button type="button" className="btn btn-outline-danger btn-sm" disabled={Boolean(pending)} onClick={() => removeTask(task.id, false)}>
-                              ลบ
-                            </button>
-                          </div>
-                        )}
+                        <div className="d-flex gap-1 text-nowrap">
+                          <button type="button" className="btn btn-outline-secondary btn-sm" disabled={Boolean(pending) || editingVisible} onClick={() => {
+                            setEditError('');
+                            setEditing({ id: task.id, title: task.title, dueDate: task.dueDate ?? '' });
+                          }}>แก้ไข</button>
+                          <button type="button" className="btn btn-outline-danger btn-sm" disabled={Boolean(pending)} onClick={() => removeTask(task.id, false)}>
+                            ลบ
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

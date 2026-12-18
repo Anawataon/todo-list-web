@@ -48,7 +48,7 @@ async function addTask(page, title) {
 
 async function fillEdit(row, title) {
   await row.getByRole('button', { name: 'แก้ไข' }).click();
-  await row.getByRole('textbox', { name: 'ชื่อใหม่' }).fill(title);
+  await row.getByRole('textbox', { name: 'ชื่องานใหม่' }).fill(title);
 }
 
 test.beforeEach(() => {
@@ -180,7 +180,7 @@ for (const { label, title } of [
     await fillEdit(row, title);
     await row.getByRole('button', { name: 'บันทึก' }).click();
     await expect(row.getByRole('alert')).toHaveText('กรอกชื่องาน 1–200 ตัวอักษร');
-    await expect(row.getByRole('textbox', { name: 'ชื่อใหม่' })).toBeEditable();
+    await expect(row.getByRole('textbox', { name: 'ชื่องานใหม่' })).toBeEditable();
     expect(queryTestDatabase('SELECT title FROM tasks')).toBe('อ่านหนังสือ');
   });
 }
@@ -353,7 +353,7 @@ test('creates a past due date, edits it, and clears it explicitly', async ({ pag
   await page.reload();
   await expect(row.locator('.due-date')).toHaveText('2024-02-29');
   await row.getByRole('button', { name: 'แก้ไข' }).click();
-  await row.getByLabel('แก้ไขวันครบกำหนด').fill('2025-01-02');
+  await row.getByLabel('วันครบกำหนด', { exact: true }).fill('2025-01-02');
   await row.getByRole('button', { name: 'บันทึก' }).click();
   await expect(row.locator('.due-date')).toHaveText('2025-01-02');
   await row.getByRole('button', { name: 'แก้ไข' }).click();
@@ -541,3 +541,48 @@ test('uses Bootstrap controls and confines narrow-screen horizontal scrolling to
   await openTrash(page);
   await expect(page.getByText('ยังไม่มีงานที่ลบ')).toBeVisible();
 });
+
+test('dismisses edit feedback automatically and keeps the saved task', async ({ page }) => {
+  queryTestDatabase("INSERT INTO tasks (title) VALUES ('ชื่อเดิม')");
+  await page.goto('/');
+  const row = rows(page).first();
+  await fillEdit(row, 'ชื่อที่บันทึกแล้ว');
+  await row.getByRole('button', { name: 'บันทึก' }).click();
+  const feedback = page.getByText('บันทึกการแก้ไขสำเร็จ', { exact: true });
+  await expect(feedback).toBeVisible();
+  await expect(row.locator('.task-title')).toHaveText('ชื่อที่บันทึกแล้ว');
+  await expect(feedback).toBeHidden({ timeout: 4500 });
+  await expect(row.locator('.task-title')).toHaveText('ชื่อที่บันทึกแล้ว');
+});
+
+for (const width of [1100, 375]) {
+  test(`lays out the edit form accessibly at ${width}px`, async ({ page }) => {
+    queryTestDatabase("INSERT INTO tasks (title, due_date) VALUES ('เตรียมเอกสาร', '2026-12-21')");
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    const row = rows(page).first();
+    await row.getByRole('button', { name: 'แก้ไข' }).click();
+    const form = row.getByRole('form', { name: 'แก้ไขงาน' });
+    const title = form.getByLabel('ชื่องานใหม่');
+    const date = form.getByLabel('วันครบกำหนด');
+    const save = form.getByRole('button', { name: 'บันทึก' });
+    await expect(title).toHaveValue('เตรียมเอกสาร');
+    await expect(date).toHaveValue('2026-12-21');
+    const [titleBox, dateBox, saveBox] = await Promise.all([title.boundingBox(), date.boundingBox(), save.boundingBox()]);
+    const formBox = await form.boundingBox();
+    const tableBox = await page.getByRole('region', { name: 'ตารางรายการงาน' }).boundingBox();
+    expect(formBox.x).toBeGreaterThanOrEqual(tableBox.x);
+    expect(formBox.x + formBox.width).toBeLessThanOrEqual(tableBox.x + tableBox.width);
+    if (width > 768) {
+      expect(Math.abs(titleBox.y - dateBox.y)).toBeLessThanOrEqual(1);
+      expect(dateBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+    } else {
+      expect(Math.abs(titleBox.x - dateBox.x)).toBeLessThanOrEqual(1);
+      expect(dateBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+    }
+    expect(saveBox.y).toBeGreaterThan(dateBox.y + dateBox.height);
+    expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(width);
+    await form.getByRole('button', { name: 'ยกเลิก' }).click();
+    await expect(row.locator('.task-title')).toHaveText('เตรียมเอกสาร');
+  });
+}
